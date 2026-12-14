@@ -1,14 +1,12 @@
 import { useEffect, useRef } from 'react'
-import type { BookmarkDocument } from '@/types'
-import { matchRanges } from '@/search/highlight'
+import type { BookmarkDocument, BookmarkSource, SearchResult } from '@/types'
 import { Favicon } from './Favicon'
 import { HighlightedText } from './HighlightedText'
 import { Kbd } from './Kbd'
 import { formatRelativeTime } from './relativeTime'
 
 interface SearchResultItemProps {
-  document: BookmarkDocument
-  tokens: string[]
+  result: SearchResult
   selected: boolean
   onSelect: () => void
   onOpen: () => void
@@ -27,7 +25,11 @@ function describeSource(document: BookmarkDocument): string {
   return breadcrumb ? `Bookmark · ${breadcrumb}` : 'Bookmark'
 }
 
-export function SearchResultItem({ document, tokens, selected, onSelect, onOpen }: SearchResultItemProps) {
+const sourceLabels: Record<BookmarkSource, string> = { bookmark: 'Bookmark', tab: 'Open tab', history: 'History' }
+
+export function SearchResultItem({ result, selected, onSelect, onOpen }: SearchResultItemProps) {
+  const { document, sources = [], nameMatches = [], urlMatches = [] } = result
+  const otherSources = sources.filter((source) => source !== (document.source ?? 'bookmark'))
   const ref = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -55,14 +57,14 @@ export function SearchResultItem({ document, tokens, selected, onSelect, onOpen 
       <Favicon url={document.url} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-[14px] leading-tight text-[var(--color-text)]">
-          <HighlightedText text={document.name} ranges={matchRanges(document.name, tokens)} />
+          <HighlightedText text={document.name} ranges={nameMatches} />
         </div>
         <div className="mt-0.5 flex min-w-0 items-baseline gap-2">
           <span className="shrink-0 truncate text-[12px] text-[var(--color-text-muted)]">
-            {describeSource(document)}
+            {[describeSource(document), ...otherSources.map((source) => sourceLabels[source])].join(' · ')}
           </span>
           <span className="min-w-0 truncate text-[12px] text-[var(--color-text-muted)] opacity-70">
-            <HighlightedText text={document.url} ranges={matchRanges(document.url, tokens)} />
+            <HighlightedText text={document.url} ranges={urlMatches} />
           </span>
         </div>
       </div>

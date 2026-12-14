@@ -20,7 +20,7 @@ const docs: BookmarkDocument[] = [
   {
     id: 'grafana-prod',
     name: 'Grafana Production Dashboard',
-    url: 'https://grafana.company.com',
+    url: 'https://opaque.example.org/x91z',
     path: 'Development / Kubernetes',
     keywords: ['company', 'com'],
   },
@@ -100,9 +100,10 @@ describe('SearchEngine', () => {
     const tight = engine.search('kub graf').map((r) => r.document.id)
     const loose = engine.search('  kub    graf  ').map((r) => r.document.id)
     expect(loose).toEqual(tight)
+    expect(engine.search('kubernetes   dashboard')).toEqual(engine.search('kubernetes dashboard'))
   })
 
-  it('matches tokens as substrings occurring in order anywhere in the combined text ("man ser ov")', () => {
+  it('matches ordered word prefixes in a title ("man ser ov")', () => {
     const engine = new SearchEngine([
       {
         id: 'prod-manager',
@@ -156,5 +157,72 @@ describe('SearchEngine', () => {
     expect(engine.size).toBe(docs.length)
     const results = engine.search('grafana')
     expect(results[0].document.id).toBe('grafana-prod')
+  })
+})
+
+describe('search relevance', () => {
+  const row = (id: string, name: string, url: string, path = ''): BookmarkDocument => ({
+    id, name, url, path, keywords: [],
+  })
+
+  it('rejects short infix matches in URLs while retaining title abbreviations', () => {
+    const engine = new SearchEngine([
+      row('good', '[prod] Manager Service Overview', 'https://internal.example.org/dashboard'),
+      row('bad', 'Archive', 'https://manuals.example.org/reserve/overview'),
+    ])
+    const results = engine.search('man ser ov')
+    expect(results.map(({ document }) => document.id)).toEqual(['good'])
+    expect(results[0].nameMatches).toEqual([
+      { start: 7, end: 10 }, { start: 15, end: 18 }, { start: 23, end: 25 },
+    ])
+  })
+
+  it('never promotes URL query noise, including a titleless row', () => {
+    const url = 'https://news.example.org/?ref=grafana#other'
+    const engine = new SearchEngine([
+      row('title', '[prod] Grafana', 'https://monitoring.example.org/'),
+      row('noise', 'Articles', url),
+      row('titleless', url, url),
+      row('host', 'Monitoring Tool', 'https://grafana.example.org/'),
+    ])
+    expect(engine.search('grafana').map(({ document }) => document.id)).toEqual(['title', 'host'])
+    expect(engine.search('?ref=grafana').map(({ document }) => document.id)).toEqual(['noise'])
+  })
+
+  it('requires distinct positions for repeated words instead of counting keywords twice', () => {
+    const engine = new SearchEngine([{
+      ...row('host', 'Monitoring', 'https://grafana.example.org/'),
+      keywords: ['grafana', 'example', 'org'],
+    }])
+    expect(engine.search('grafana grafana')).toHaveLength(0)
+    expect(engine.search('grafana')[0].urlMatches).toEqual([{ start: 8, end: 15 }])
+  })
+
+  it('uses the closer title match instead of spending usage points on a weak one', () => {
+    const engine = new SearchEngine([
+      row('wide', '[prod] Manager Very Long Service', 'https://test.example.org/wide'),
+      row('close', '[prod] Manager Service', 'https://test.example.org/close'),
+    ])
+    expect(engine.search('man ser', {
+      usage: { wide: { count: 100, lastUsedAt: Date.now() } },
+    })[0].document.id).toBe('close')
+  })
+
+  it('groups exact destinations after matching across sources and before applying the limit', () => {
+    const prod = 'https://grafana.example.org/view?env=prod#results'
+    const dev = 'https://grafana.example.org/view?env=dev#results'
+    const otherAnchor = 'https://grafana.example.org/view?env=dev#other'
+    const engine = new SearchEngine([
+      row('bookmark', 'Dashboard shortcut', prod),
+      { ...row('matching-tab', 'Grafana Prod', prod), source: 'tab' },
+      { ...row('history', 'Grafana Prod', prod), source: 'history' },
+      row('dev', 'Grafana Dev', dev),
+      row('otherAnchor', 'Grafana Dev', otherAnchor),
+    ])
+    const results = engine.search('grafana', { limit: 3 })
+    expect(results.map(({ document }) => document.url).sort()).toEqual([prod, dev, otherAnchor].sort())
+    const grouped = results.find(({ document }) => document.url === prod)
+    expect(grouped?.document.id).toBe('matching-tab')
+    expect(grouped?.sources).toEqual(['bookmark', 'tab', 'history'])
   })
 })
