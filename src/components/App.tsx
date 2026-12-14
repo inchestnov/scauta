@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BookmarkDocument, ScautaSettings, UsageHistory } from '@/types'
 import { DEFAULT_SETTINGS } from '@/types'
-import { SearchEngine, tokenize } from '@/search'
+import { SearchEngine } from '@/search'
 import { getDocuments, openBookmark } from '@/popup/scautaClient'
 import { getSettings, saveSettings, getUsageHistory, clearUsageHistory } from '@/storage'
 import { useTheme } from '@/popup/useTheme'
@@ -21,7 +21,6 @@ export function App() {
   const [view, setView] = useState<'search' | 'settings'>('search')
   const [ready, setReady] = useState(false)
 
-  const engineRef = useRef(new SearchEngine([]))
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const bookmarksCheckboxRef = useRef<HTMLInputElement | null>(null)
   const historyCheckboxRef = useRef<HTMLInputElement | null>(null)
@@ -64,19 +63,14 @@ export function App() {
     ],
   )
 
+  const engine = useMemo(() => new SearchEngine(searchableDocuments), [searchableDocuments])
   const results = useMemo(() => {
     if (!ready) return []
-    // Rebuilding the engine here (rather than in a separate effect) keeps it
-    // synchronous with this computation — a useEffect runs a render behind,
-    // which meant toggling "search history" showed stale results for one tick.
-    engineRef.current.setDocuments(searchableDocuments)
-    return engineRef.current.search(query, {
+    return engine.search(query, {
       limit: settings.maxResults,
       usage: settings.historyEnabled ? usage : {},
     })
-  }, [query, searchableDocuments, usage, settings.maxResults, settings.historyEnabled, ready])
-
-  const tokens = useMemo(() => tokenize(query), [query])
+  }, [engine, query, usage, settings.maxResults, settings.historyEnabled, ready])
 
   useEffect(() => {
     setSelectedIndex(0)
@@ -223,7 +217,6 @@ export function App() {
       />
       <SearchResults
         results={results}
-        tokens={tokens}
         selectedIndex={selectedIndex}
         hasQuery={query.trim().length > 0}
         hasDocuments={searchableDocuments.length > 0}

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { MatchRange } from '@/search/highlight'
+import type { MatchRange } from '@/types'
 
 /** Renders `text` with the given match ranges wrapped in a soft accent highlight. */
 export function HighlightedText({ text, ranges }: { text: string; ranges: MatchRange[] }) {

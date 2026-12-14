@@ -4,6 +4,8 @@
  * ranked together. `source` is omitted for bookmarks (the original/default
  * case) and set explicitly for history entries.
  */
+export type BookmarkSource = 'bookmark' | 'history' | 'tab'
+
 export interface BookmarkDocument {
   id: string
   name: string
@@ -13,12 +15,20 @@ export interface BookmarkDocument {
   /** Extra searchable tokens: domain parts, folder names, etc. */
   keywords: string[]
   dateAdded?: number
-  source?: 'bookmark' | 'history' | 'tab'
+  source?: BookmarkSource
+}
+
+export interface MatchRange {
+  start: number
+  end: number
 }
 
 export interface SearchResult {
   document: BookmarkDocument
   score: number
+  nameMatches?: MatchRange[]
+  urlMatches?: MatchRange[]
+  sources?: BookmarkSource[]
 }
 
 export type ThemePreference = 'system' | 'light' | 'dark'

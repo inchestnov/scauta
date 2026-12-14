@@ -4,7 +4,7 @@
 | --- | --- |
 | ![Search, light theme](docs/screenshots/search-light.png) | ![Search, dark theme](docs/screenshots/search-dark.png) |
 
-Instant fuzzy search over your browser bookmarks and history. Press a
+Instant prefix search over your browser bookmarks, history, and open tabs. Press a
 shortcut, type a few letters, hit Enter, land on the page — a compact,
 keyboard-first search dialog with its own quiet visual identity: a cool
 neutral palette, a muted green accent, and a native-dialog feel rather than
@@ -12,9 +12,10 @@ a command-palette one.
 
 ## Features
 
-- 🔍 **Fuzzy search** across bookmark name, URL, and folder path.
-- 🔤 **Typo-tolerant** — finds matches even with misspellings.
-- 🥇 **Tiered ranking** — exact matches always outrank fuzzy ones.
+- 🔍 **Prefix search** across titles, URL hosts and paths, and bookmark folders.
+- 🔤 **Ordered abbreviations** — `g se pr` matches `Gibson Service Prod` without allowing typos.
+- 🥇 **Tiered ranking** — title matches come first for word queries.
+- 🔗 **One result per exact URL** — combined source labels show where it was found.
 - 📈 **Usage-aware** — frequently opened bookmarks rank higher.
 - 🗂️ **Three search sources** — bookmarks, history, and open tabs.
 - ⌨️ **Keyboard-only** — open, search, and act without a mouse.

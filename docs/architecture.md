@@ -32,7 +32,7 @@ the boundary for other-browser support would go.
 ```
 
 This is close to the pipeline in the original spec (`Bookmark Collector →
-Search Index → Fuzzy Search Engine → React UI → Open Bookmark`), with one
+Search Index → Search Engine → React UI → Open Bookmark`), with one
 deliberate deviation: the search engine runs **inside the popup**, not in the
 background worker. The rest of this document explains why, and how the
 pieces fit together.
@@ -97,43 +97,30 @@ diluting the index.
 
 ### Search Engine (`src/search/searchEngine.ts`, `src/search/ranking.ts`)
 
-Built on Fuse.js with `useExtendedSearch: true`. Two things had to be solved
-beyond "call Fuse and sort by score":
+The popup builds a field index when the enabled documents change and queries
+that index on each keystroke. A word query is case-insensitive, ignores extra
+spaces, and requires every term to match from the start of a word or URL
+segment. Terms match in order within a field; an ordered group can be in a
+different field than the next group, regardless of the index's field order.
+For example, `kub graf` can match a Kubernetes folder and a Grafana title.
+Misspellings do not match automatically.
 
-**Cross-field AND matching.** Fuse's extended-search syntax treats a
-space-separated query as "every token must match" (AND), but that AND is
-evaluated *per key*, not across keys. A naive setup with separate weighted
-keys (`name`, `path`, `url`) would never match a query like `kub graf` against
-a document where `kub` only appears in the folder path and `graf` only
-appears in the name — Fuse checks whether `kub AND graf` both match within
-`name`, then separately whether both match within `path`, and both checks
-fail. The fix, documented in a comment at the top of `searchEngine.ts`, is to
-index one combined `searchable` field per document (name repeated twice to
-bias similarity scoring, plus keywords, path, and URL, all lowercased and
-joined). Now `kub` and `graf` just both need to appear somewhere in that one
-field, regardless of which original field they came from. This was verified
-against the spec's exact examples — `kub graf` → "Grafana Production
-Dashboard", `git kub` → "GitHub Kubernetes Repository", `graf prod` →
-"Production Grafana Dashboard" — and against typo tolerance (`grafna` still
-matches "Grafana Production Dashboard").
+Titles, URL hosts, URL paths and bookmark folders are indexed independently.
+Ordinary search ignores URL query parameters, fragments and credentials;
+address-like queries can match the literal URL. A display title that falls
+back to the raw URL is not separately indexed.
 
-**Tiered ranking, not raw Fuse score.** Fuse's own score is a single fuzzy
-similarity number; on its own it doesn't reliably put an exact name match
-above a merely path-adjacent fuzzy match. `ranking.ts` layers a 5-tier
-priority system on top, matching spec section 17: exact name match > name
-prefix match > URL match > path match > fuzzy-only match. Each tier is worth
-`1_000_000` points, fuzzy similarity contributes at most `1_000`, and the
-usage boost (frequency + recency, described below) is capped at `120`. The
-gap between tiers is large enough that nothing from a lower tier — no matter
-how similar or how often opened — can outscore a document in a higher tier.
-Similarity and usage only break ties *within* a tier.
+For word queries, ranking prefers exact titles, title prefixes, other
+ordered title matches, hosts, paths, folders, and finally matches across
+fields. Whole-word count and proximity resolve ties; a bounded usage boost
+can then promote the more frequently or recently opened entry. Highlights
+come from the same match positions used to score results.
 
-Usage history (`computeUsageBoost`) combines a frequency term (`min(count,
-50) * 2`, capped at 100) with a recency term (+20 if opened in the last day,
-+10 within a week, +4 within a month, 0 beyond that), summed and capped at
-120. This is what lets a frequently-opened "Production Grafana" climb above
-other equally-fuzzy matches without ever displacing an exact-name match to
-something else.
+Candidates are scored separately, then grouped by exact destination URL
+before applying the display limit. The top matching row supplies the title
+and existing open behavior; the remaining enabled sources are shown as
+labels. Query strings and fragments are not normalized during grouping.
+Empty searches still order by usage and then by name before grouping.
 
 ### Storage (`src/storage/index.ts`)
 
